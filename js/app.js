@@ -112,6 +112,167 @@ createApp({
     const essayTextarea = ref(null);
     const isPrinting = ref(false);
 
+    // ===== お気に入り単語・お気に入り学習モード =====
+    const FAVORITE_WORDS_KEY = 'cn_photo_essay_favorite_words';
+
+    const loadFavoriteWords = () => {
+      try {
+        const raw = safeStorage.get(FAVORITE_WORDS_KEY, '[]');
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (e) {
+        console.error('Failed to parse favorite words:', e);
+        return [];
+      }
+    };
+
+    const favoriteWords = ref(loadFavoriteWords());
+    const isFavoriteStudyMode = ref(false);
+    const favoriteStudyTab = ref('list'); // 'list' | 'flashcard'
+    const flashcardDeck = ref([]);
+    const flashcardIndex = ref(0);
+    const isFlashcardFlipped = ref(false);
+    const flashcardFrontSide = ref('cn'); // 'cn' | 'ja'
+
+    const saveFavoriteWords = () => {
+      if (favoriteWords.value.length === 0) {
+        safeStorage.remove(FAVORITE_WORDS_KEY);
+      } else {
+        safeStorage.set(FAVORITE_WORDS_KEY, JSON.stringify(favoriteWords.value));
+      }
+    };
+
+    const syncFlashcardDeck = () => {
+      flashcardDeck.value = [...favoriteWords.value];
+      if (flashcardDeck.value.length === 0) {
+        flashcardIndex.value = 0;
+      } else if (flashcardIndex.value >= flashcardDeck.value.length) {
+        flashcardIndex.value = flashcardDeck.value.length - 1;
+      }
+      isFlashcardFlipped.value = false;
+    };
+
+    const currentFlashcard = computed(() => {
+      if (flashcardDeck.value.length === 0) return null;
+      return flashcardDeck.value[flashcardIndex.value] || null;
+    });
+
+    const isFavoriteWord = (word) => {
+      if (!word) return false;
+      return favoriteWords.value.some(item => item.word === word);
+    };
+
+    const toggleFavoriteWord = (item) => {
+      if (!item || !item.word) return;
+      const existingIndex = favoriteWords.value.findIndex(f => f.word === item.word);
+      if (existingIndex !== -1) {
+        favoriteWords.value.splice(existingIndex, 1);
+        saveFavoriteWords();
+        flashcardDeck.value = flashcardDeck.value.filter(f => f.word !== item.word);
+        if (flashcardIndex.value >= flashcardDeck.value.length) {
+          flashcardIndex.value = Math.max(0, flashcardDeck.value.length - 1);
+        }
+        isFlashcardFlipped.value = false;
+        showToast(`「${item.word}」をお気に入りから解除しました`, 'info');
+      } else {
+        const entry = {
+          word: item.word,
+          pinyin: item.pinyin || '',
+          pos: item.pos || '',
+          meaning: item.meaning || '',
+          example_cn: item.example_cn || '',
+          example_pinyin: item.example_pinyin || '',
+          example_ja: item.example_ja || '',
+          savedAt: new Date().toISOString()
+        };
+        favoriteWords.value.unshift(entry);
+        saveFavoriteWords();
+        flashcardDeck.value.unshift(entry);
+        showToast(`⭐「${item.word}」をお気に入りに登録しました`, 'success');
+      }
+    };
+
+    const removeFavoriteWord = (word) => {
+      if (!word) return;
+      const prevLen = favoriteWords.value.length;
+      favoriteWords.value = favoriteWords.value.filter(f => f.word !== word);
+      if (favoriteWords.value.length === prevLen) return;
+      saveFavoriteWords();
+
+      const removedDeckIdx = flashcardDeck.value.findIndex(f => f.word === word);
+      if (removedDeckIdx !== -1) {
+        flashcardDeck.value.splice(removedDeckIdx, 1);
+        if (flashcardDeck.value.length === 0) {
+          flashcardIndex.value = 0;
+        } else if (removedDeckIdx < flashcardIndex.value) {
+          flashcardIndex.value = Math.max(0, flashcardIndex.value - 1);
+        } else if (flashcardIndex.value >= flashcardDeck.value.length) {
+          flashcardIndex.value = flashcardDeck.value.length - 1;
+        }
+        isFlashcardFlipped.value = false;
+      }
+      showToast(`「${word}」をお気に入りから削除しました`, 'info');
+    };
+
+    const toggleFavoriteStudyMode = () => {
+      isFavoriteStudyMode.value = !isFavoriteStudyMode.value;
+      if (isFavoriteStudyMode.value) {
+        syncFlashcardDeck();
+        flashcardIndex.value = 0;
+        isFlashcardFlipped.value = false;
+      }
+    };
+
+    const exitFavoriteStudyMode = () => {
+      isFavoriteStudyMode.value = false;
+    };
+
+    const switchFavoriteStudyTab = (tab) => {
+      favoriteStudyTab.value = tab;
+      if (tab === 'flashcard') {
+        if (flashcardDeck.value.length !== favoriteWords.value.length) {
+          syncFlashcardDeck();
+        }
+        isFlashcardFlipped.value = false;
+      }
+    };
+
+    const setFlashcardFrontSide = (side) => {
+      flashcardFrontSide.value = side;
+      isFlashcardFlipped.value = false;
+    };
+
+    const flipFlashcard = () => {
+      if (!currentFlashcard.value) return;
+      isFlashcardFlipped.value = !isFlashcardFlipped.value;
+    };
+
+    const nextFlashcard = () => {
+      const len = flashcardDeck.value.length;
+      if (len <= 1) return;
+      flashcardIndex.value = (flashcardIndex.value + 1) % len;
+      isFlashcardFlipped.value = false;
+    };
+
+    const prevFlashcard = () => {
+      const len = flashcardDeck.value.length;
+      if (len <= 1) return;
+      flashcardIndex.value = (flashcardIndex.value - 1 + len) % len;
+      isFlashcardFlipped.value = false;
+    };
+
+    const shuffleFlashcards = () => {
+      const arr = [...flashcardDeck.value];
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      flashcardDeck.value = arr;
+      flashcardIndex.value = 0;
+      isFlashcardFlipped.value = false;
+      showToast('🔀 フラッシュカードをシャッフルしました', 'info');
+    };
+
     // トースト通知
     const toasts = ref([]);
     const showToast = (message, type = 'info') => {
@@ -527,7 +688,27 @@ createApp({
       isAuthenticating,
       licenseKeyInput,
       login,
-      logout
+      logout,
+      // お気に入り単語 & お気に入り学習モード
+      favoriteWords,
+      isFavoriteStudyMode,
+      favoriteStudyTab,
+      flashcardDeck,
+      flashcardIndex,
+      isFlashcardFlipped,
+      flashcardFrontSide,
+      currentFlashcard,
+      isFavoriteWord,
+      toggleFavoriteWord,
+      removeFavoriteWord,
+      toggleFavoriteStudyMode,
+      exitFavoriteStudyMode,
+      switchFavoriteStudyTab,
+      setFlashcardFrontSide,
+      flipFlashcard,
+      nextFlashcard,
+      prevFlashcard,
+      shuffleFlashcards
     };
   }
 }).mount('#app');

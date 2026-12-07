@@ -15,7 +15,7 @@
     rel="stylesheet">
 
   <!-- App CSS -->
-  <link rel="stylesheet" href="css/style.css?v=7">
+  <link rel="stylesheet" href="css/style.css?v=8">
 
   <!-- モーダル用クリティカルCSS（ブラウザキャッシュ対策として確実に適用） -->
   <style>
@@ -116,7 +116,16 @@
         </div>
 
         <div class="header-actions">
-
+          <!-- お気に入り学習ボタン -->
+          <button @click="toggleFavoriteStudyMode" class="btn fav-study-nav-btn"
+            :class="{ active: isFavoriteStudyMode }"
+            :title="isFavoriteStudyMode ? '写真作文画面に戻る' : 'お気に入り単語を学習する'">
+            <span>{{ isFavoriteStudyMode ? '↩️' : '⭐' }}</span>
+            <span class="fav-nav-label">{{ isFavoriteStudyMode ? '写真作文に戻る' : 'お気に入り学習' }}</span>
+            <span v-if="!isFavoriteStudyMode && favoriteWords.length > 0" class="fav-count-badge">
+              {{ favoriteWords.length }}
+            </span>
+          </button>
 
           <!-- テーマ切替 -->
           <button @click="toggleTheme" class="btn-icon" :title="isDarkTheme ? 'ライトモードに切替' : 'ダークモードに切替'">
@@ -125,12 +134,12 @@
           </button>
 
           <!-- プリントボタン -->
-          <button @click="printLearningMaterial" class="btn-icon" title="学習内容をプリント(PDF)">
+          <button v-if="!isFavoriteStudyMode" @click="printLearningMaterial" class="btn-icon" title="学習内容をプリント(PDF)">
             🖨️
           </button>
           <!-- ログアウト -->
           <button @click="logout" class="btn btn-outline"
-            style="font-size: 0.82rem; padding: 0.4rem 0.8rem; margin-left: 0.5rem; color: #dc3545; border-color: #dc3545;"
+            style="font-size: 0.82rem; padding: 0.4rem 0.8rem; margin-left: 0.25rem; color: #dc3545; border-color: #dc3545;"
             title="ライセンスキーを削除してログアウト">
             ログアウト
           </button>
@@ -144,7 +153,7 @@
 
 
       <!-- メイングリッド (左: 画像 & 作文, 右: 単語 / 模範文 / 添削) -->
-      <div class="app-grid">
+      <div v-show="!isFavoriteStudyMode" class="app-grid">
 
         <!-- 左カラム: 写真アップロード & 作文エリア -->
         <div class="grid-column">
@@ -317,6 +326,11 @@
                           <span class="pinyin-text">{{ item.pinyin }}</span>
                         </div>
                         <div class="flex items-center gap-1 word-actions">
+                          <button @click="toggleFavoriteWord(item)" class="action-btn-sm fav-btn"
+                            :class="{ active: isFavoriteWord(item.word) }"
+                            :title="isFavoriteWord(item.word) ? 'お気に入りを解除' : 'お気に入りに登録'">
+                            {{ isFavoriteWord(item.word) ? '★' : '☆' }}
+                          </button>
                           <button @click="speakChinese(item.word)" class="action-btn-sm" title="単語の発音を聴く">🔊</button>
                           <button @click="insertWordToEssay(item.word)" class="action-btn-sm"
                             title="作文欄にこの単語を挿入">＋</button>
@@ -559,6 +573,200 @@
         </div>
 
       </div>
+
+      <!-- お気に入り学習モード -->
+      <div v-if="isFavoriteStudyMode" class="favorite-study-container">
+        <div class="card">
+          <div class="favorite-study-header">
+            <div class="favorite-study-title-group">
+              <h2 class="card-title" style="font-size: 1.25rem;">
+                <span>⭐</span> お気に入り単語学習
+              </h2>
+              <span class="fav-total-pill">登録数: {{ favoriteWords.length }} 語</span>
+            </div>
+            <button @click="exitFavoriteStudyMode" class="btn btn-outline" style="padding: 0.45rem 0.95rem; font-size: 0.85rem;">
+              ← 写真作文に戻る
+            </button>
+          </div>
+
+          <!-- お気に入り学習サブタブ -->
+          <div class="tab-nav" style="max-width: 440px; margin: 0 auto 1.5rem;">
+            <button class="tab-btn" :class="{ active: favoriteStudyTab === 'list' }"
+              @click="switchFavoriteStudyTab('list')">
+              <span>📋 単語一覧</span>
+            </button>
+            <button class="tab-btn" :class="{ active: favoriteStudyTab === 'flashcard' }"
+              @click="switchFavoriteStudyTab('flashcard')">
+              <span>🃏 フラッシュカード</span>
+            </button>
+          </div>
+
+          <!-- お気に入りが0件のとき -->
+          <div v-if="favoriteWords.length === 0" class="empty-state">
+            <div class="empty-icon">⭐</div>
+            <h3>お気に入り単語はまだ登録されていません</h3>
+            <p style="font-size: 0.88rem; margin-top: 0.45rem; max-width: 460px; margin-left: auto; margin-right: auto;">
+              写真作文画面の「📸 単語一覧」で、覚えたい単語の右上にある <strong>☆</strong> ボタンを押すとここに追加されます。
+            </p>
+            <button @click="exitFavoriteStudyMode" class="btn btn-primary" style="margin-top: 1.25rem;">
+              ← 写真作文に戻って単語を探す
+            </button>
+          </div>
+
+          <!-- モード1: お気に入り単語一覧 -->
+          <div v-else-if="favoriteStudyTab === 'list'">
+            <div class="word-grid fav-word-grid">
+              <div v-for="item in favoriteWords" :key="item.word" class="word-card fav-word-card">
+                <div class="word-header">
+                  <div class="word-main">
+                    <span class="chinese-text word-title">{{ item.word }}</span>
+                    <span class="pinyin-text">{{ item.pinyin }}</span>
+                  </div>
+                  <div class="flex items-center gap-1 word-actions">
+                    <button @click="speakChinese(item.word)" class="action-btn-sm" title="単語の発音を聴く">🔊</button>
+                    <button @click="removeFavoriteWord(item.word)" class="action-btn-sm fav-delete-btn"
+                      title="お気に入りから削除">🗑️</button>
+                  </div>
+                </div>
+
+                <div class="word-details">
+                  <span v-if="item.pos" class="pos-badge">{{ item.pos }}</span>
+                  <span class="meaning-text">{{ item.meaning }}</span>
+                </div>
+
+                <div v-if="item.example_cn" class="word-example">
+                  <div class="flex items-center justify-between">
+                    <span class="example-cn">{{ item.example_cn }}</span>
+                    <button @click="speakChinese(item.example_cn)" class="action-btn-sm word-example-audio"
+                      style="width: 22px; height: 22px; font-size: 0.7rem;" title="例文の発音を聴く">🔊</button>
+                  </div>
+                  <div class="example-pinyin">{{ item.example_pinyin }}</div>
+                  <div class="example-ja">{{ item.example_ja }}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- モード2: フラッシュカード -->
+          <div v-else-if="favoriteStudyTab === 'flashcard' && currentFlashcard" class="flashcard-section">
+            <!-- コントロールバー（表の言語切替・シャッフル・進捗） -->
+            <div class="flashcard-toolbar">
+              <div class="flashcard-side-switch" role="group" aria-label="カードの表を切り替え">
+                <span class="flashcard-switch-label">カードの表：</span>
+                <button class="side-btn" :class="{ active: flashcardFrontSide === 'cn' }"
+                  @click="setFlashcardFrontSide('cn')">
+                  🇨🇳 中国語
+                </button>
+                <button class="side-btn" :class="{ active: flashcardFrontSide === 'ja' }"
+                  @click="setFlashcardFrontSide('ja')">
+                  🇯🇵 日本語
+                </button>
+              </div>
+
+              <div class="flashcard-meta-actions">
+                <span class="flashcard-progress">{{ flashcardIndex + 1 }} / {{ flashcardDeck.length }}</span>
+                <button @click="shuffleFlashcards" class="btn btn-outline"
+                  :disabled="flashcardDeck.length <= 1"
+                  style="padding: 0.35rem 0.75rem; font-size: 0.82rem;" title="カードの順番をランダムに入れ替え">
+                  🔀 シャッフル
+                </button>
+              </div>
+            </div>
+
+            <!-- フラッシュカード本体 -->
+            <div class="flashcard-stage">
+              <div class="flashcard" :class="{ flipped: isFlashcardFlipped }" @click="flipFlashcard"
+                role="button" tabindex="0" @keyup.enter.prevent="flipFlashcard" @keyup.space.prevent="flipFlashcard">
+
+                <!-- 表面（問題） -->
+                <div v-if="!isFlashcardFlipped" class="flashcard-face flashcard-front">
+                  <div class="flashcard-face-header">
+                    <span class="flashcard-badge front-badge">表（問題）</span>
+                    <span class="flashcard-lang-tag">
+                      {{ flashcardFrontSide === 'cn' ? '🇨🇳 中国語 ➔ 日本語' : '🇯🇵 日本語 ➔ 中国語' }}
+                    </span>
+                  </div>
+
+                  <!-- 表が中国語の場合 -->
+                  <div v-if="flashcardFrontSide === 'cn'" class="flashcard-body-center">
+                    <div class="flashcard-main-cn">{{ currentFlashcard.word }}</div>
+                    <button @click.stop="speakChinese(currentFlashcard.word)" class="btn btn-outline flashcard-audio-btn"
+                      title="発音を聴く">
+                      🔊 発音を聴く
+                    </button>
+                  </div>
+
+                  <!-- 表が日本語の場合 -->
+                  <div v-else class="flashcard-body-center">
+                    <span v-if="currentFlashcard.pos" class="pos-badge" style="margin-bottom: 0.75rem; font-size: 0.82rem;">
+                      {{ currentFlashcard.pos }}
+                    </span>
+                    <div class="flashcard-main-ja">{{ currentFlashcard.meaning }}</div>
+                  </div>
+
+                  <div class="flashcard-hint">👆 カードをクリックすると裏返して答えを確認できます</div>
+                </div>
+
+                <!-- 裏面（答え） -->
+                <div v-else class="flashcard-face flashcard-back">
+                  <div class="flashcard-face-header">
+                    <span class="flashcard-badge back-badge">裏（答え）</span>
+                    <span class="flashcard-lang-tag">
+                      {{ flashcardFrontSide === 'cn' ? '日本語訳・ピンイン・例文' : '中国語・ピンイン・例文' }}
+                    </span>
+                  </div>
+
+                  <div class="flashcard-body-center">
+                    <div class="flashcard-answer-cn-row">
+                      <span class="flashcard-answer-cn">{{ currentFlashcard.word }}</span>
+                      <button @click.stop="speakChinese(currentFlashcard.word)" class="action-btn-sm"
+                        title="単語の発音を聴く">🔊</button>
+                    </div>
+                    <div class="flashcard-answer-pinyin">{{ currentFlashcard.pinyin }}</div>
+                    <div class="flashcard-answer-meaning-row">
+                      <span v-if="currentFlashcard.pos" class="pos-badge">{{ currentFlashcard.pos }}</span>
+                      <span class="flashcard-answer-ja">{{ currentFlashcard.meaning }}</span>
+                    </div>
+
+                    <div v-if="currentFlashcard.example_cn" class="flashcard-example" @click.stop>
+                      <div class="flex items-center justify-between" style="gap: 0.5rem;">
+                        <span class="example-cn">{{ currentFlashcard.example_cn }}</span>
+                        <button @click="speakChinese(currentFlashcard.example_cn)" class="action-btn-sm"
+                          style="width: 26px; height: 26px; font-size: 0.75rem; flex-shrink: 0;" title="例文の発音を聴く">🔊</button>
+                      </div>
+                      <div class="example-pinyin">{{ currentFlashcard.example_pinyin }}</div>
+                      <div class="example-ja">{{ currentFlashcard.example_ja }}</div>
+                    </div>
+                  </div>
+
+                  <div class="flashcard-hint">👆 カードをクリックすると表に戻ります</div>
+                </div>
+
+              </div>
+            </div>
+
+            <!-- 下部ナビゲーション＆お気に入り削除 -->
+            <div class="flashcard-controls">
+              <button @click="prevFlashcard" class="btn btn-outline" :disabled="flashcardDeck.length <= 1">
+                ← 前のカード
+              </button>
+              <button @click="flipFlashcard" class="btn btn-primary">
+                🔄 {{ isFlashcardFlipped ? '表に戻す' : '答えを見る' }}
+              </button>
+              <button @click="nextFlashcard" class="btn btn-outline" :disabled="flashcardDeck.length <= 1">
+                次のカード →
+              </button>
+            </div>
+
+            <div class="flashcard-footer-actions">
+              <button @click="removeFavoriteWord(currentFlashcard.word)" class="btn btn-outline flashcard-remove-btn">
+                🗑️ この単語をお気に入りから削除
+              </button>
+            </div>
+          </div>
+
+        </div>
+      </div>
     </main>
 
 
@@ -645,7 +853,7 @@
   <!-- アプリ設定ファイル -->
   <script src="js/config.js?v=10"></script>
   <!-- アプリメインスクリプト -->
-  <script src="js/app.js?v=10"></script>
+  <script src="js/app.js?v=11"></script>
 </body>
 
 </html>
